@@ -1,0 +1,355 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() >= 2 && slug.size() <= 48 && slug.matches('^[a-z0-9-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPricing(p) {
+      return p is map
+        && p.keys().hasAll(['bwSingle', 'bwDouble', 'colorSingle', 'colorDouble', 'bindingFee'])
+        && p.keys().hasOnly(['bwSingle', 'bwDouble', 'colorSingle', 'colorDouble', 'bindingFee'])
+        && p.bwSingle is number && p.bwSingle >= 0 && p.bwSingle <= 1000000
+        && p.bwDouble is number && p.bwDouble >= 0 && p.bwDouble <= 1000000
+        && p.colorSingle is number && p.colorSingle >= 0 && p.colorSingle <= 1000000
+        && p.colorDouble is number && p.colorDouble >= 0 && p.colorDouble <= 1000000
+        && p.bindingFee is number && p.bindingFee >= 0 && p.bindingFee <= 1000000;
+    }
+
+    function isValidPrinters(pr) {
+      return pr is map
+        && pr.keys().hasAll(['bwName', 'bwNote', 'colorName', 'colorNote'])
+        && pr.keys().hasOnly(['bwName', 'bwNote', 'colorName', 'colorNote'])
+        && pr.bwName is string && pr.bwName.size() <= 100
+        && pr.bwNote is string && pr.bwNote.size() <= 200
+        && pr.colorName is string && pr.colorName.size() <= 100
+        && pr.colorNote is string && pr.colorNote.size() <= 200;
+    }
+
+    function isValidShop(data, slug) {
+      return data.keys().hasAll([
+          'slug', 'ownerId', 'name', 'phone', 'location', 'logoUrl',
+          'workingHours', 'isOpen', 'currency', 'nextOrderSeq',
+          'pricing', 'printers', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slug', 'ownerId', 'name', 'phone', 'location', 'logoUrl',
+          'workingHours', 'isOpen', 'currency', 'nextOrderSeq',
+          'pricing', 'printers', 'createdAt', 'updatedAt'
+        ])
+        && data.slug == slug
+        && isValidSlug(data.slug)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.phone is string && data.phone.size() <= 30
+        && data.location is string && data.location.size() <= 120
+        && data.logoUrl is string && data.logoUrl.size() <= 60000
+        && data.workingHours is string && data.workingHours.size() <= 120
+        && data.isOpen is bool
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 16
+        && data.nextOrderSeq is int && data.nextOrderSeq >= 1 && data.nextOrderSeq <= 10000000
+        && isValidPricing(data.pricing)
+        && isValidPrinters(data.printers)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFileType(t) {
+      return t in ['pdf', 'word', 'excel', 'powerpoint', 'image', 'other'];
+    }
+
+    function isValidStatus(s) {
+      return s in ['received', 'printing', 'ready', 'picked_up'];
+    }
+
+    function isValidOrder(data, slug, orderId) {
+      return data.keys().hasAll([
+          'id', 'shopSlug', 'ownerId', 'trackingId', 'orderNumber', 'source',
+          'studentName', 'studentPhone', 'fileName', 'fileType', 'fileSize',
+          'fileUrl', 'storagePath', 'pagesCount', 'pageRange', 'copies',
+          'colorMode', 'duplex', 'binding', 'notes', 'totalPrice',
+          'status', 'createdAt', 'updatedAt', 'expiresAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'shopSlug', 'ownerId', 'trackingId', 'orderNumber', 'source',
+          'studentName', 'studentPhone', 'fileName', 'fileType', 'fileSize',
+          'fileUrl', 'storagePath', 'pagesCount', 'pageRange', 'copies',
+          'colorMode', 'duplex', 'binding', 'notes', 'totalPrice',
+          'status', 'createdAt', 'updatedAt', 'expiresAt'
+        ])
+        && data.id == orderId
+        && data.shopSlug == slug
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isValidId(data.trackingId) && data.trackingId.size() >= 8
+        && data.orderNumber is int && data.orderNumber >= 1 && data.orderNumber <= 10000000
+        && data.source in ['customer', 'walkin']
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80
+        && data.studentPhone is string && data.studentPhone.size() <= 30
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && isValidFileType(data.fileType)
+        && data.fileSize is int && data.fileSize >= 0 && data.fileSize <= 52428800
+        && data.fileUrl is string && data.fileUrl.size() <= 1000
+        && data.storagePath is string && data.storagePath.size() <= 300
+        && data.pagesCount is int && data.pagesCount >= 1 && data.pagesCount <= 5000
+        && data.pageRange is string && data.pageRange.size() <= 60
+        && data.copies is int && data.copies >= 1 && data.copies <= 500
+        && data.colorMode in ['bw', 'color']
+        && data.duplex is bool
+        && data.binding is bool
+        && data.notes is string && data.notes.size() <= 500
+        && data.totalPrice is number && data.totalPrice >= 0 && data.totalPrice <= 100000000
+        && isValidStatus(data.status)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.expiresAt is timestamp;
+    }
+
+    function isValidTracking(data, slug, trackingId) {
+      return data.keys().hasAll([
+          'trackingId', 'orderId', 'shopSlug', 'ownerId', 'orderNumber',
+          'status', 'totalPrice', 'pagesCount', 'copies', 'colorMode',
+          'duplex', 'binding', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'trackingId', 'orderId', 'shopSlug', 'ownerId', 'orderNumber',
+          'status', 'totalPrice', 'pagesCount', 'copies', 'colorMode',
+          'duplex', 'binding', 'createdAt', 'updatedAt'
+        ])
+        && data.trackingId == trackingId
+        && isValidId(data.orderId)
+        && data.shopSlug == slug
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.orderNumber is int && data.orderNumber >= 1 && data.orderNumber <= 10000000
+        && isValidStatus(data.status)
+        && data.totalPrice is number && data.totalPrice >= 0 && data.totalPrice <= 100000000
+        && data.pagesCount is int && data.pagesCount >= 1 && data.pagesCount <= 5000
+        && data.copies is int && data.copies >= 1 && data.copies <= 500
+        && data.colorMode in ['bw', 'color']
+        && data.duplex is bool
+        && data.binding is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFileChunk(data, slug, orderId, chunkId) {
+      return data.keys().hasAll([
+          'orderId', 'shopSlug', 'ownerId', 'index', 'totalChunks',
+          'fileName', 'contentType', 'data', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'shopSlug', 'ownerId', 'index', 'totalChunks',
+          'fileName', 'contentType', 'data', 'createdAt'
+        ])
+        && data.orderId == orderId
+        && data.shopSlug == slug
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.index is int && data.index >= 0 && data.index < 20
+        && data.totalChunks is int && data.totalChunks >= 1 && data.totalChunks <= 20
+        && data.index < data.totalChunks
+        && chunkId == string(data.index)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+        && data.contentType is string && data.contentType.size() <= 120
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 780000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'shopSlug', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'shopSlug', 'displayName', 'updatedAt'])
+        && data.uid == uid
+        && data.shopSlug is string && data.shopSlug.size() <= 48
+        && data.displayName is string && data.displayName.size() <= 80
+        && data.updatedAt is timestamp;
+    }
+
+    function isShopOwner(slug) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/shops/$(slug))
+        && get(/databases/$(database)/documents/shops/$(slug)).data.ownerId == request.auth.uid;
+    }
+
+    match /shops/{slug} {
+      // Public shop card (name, phone, location, pricing, hours, open flag) for QR customers
+      allow get: if isValidSlug(slug);
+      // Owners can query only their own shop
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidSlug(slug)
+        && isValidShop(incoming(), slug)
+        && incoming().ownerId == request.auth.uid
+        && incoming().nextOrderSeq == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidSlug(slug)
+        && isValidShop(incoming(), slug)
+        && incoming().ownerId == existing().ownerId
+        && incoming().slug == existing().slug
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Owner editing shop settings / pricing / printers / open state / resetting sequence
+          (
+            isVerified()
+            && existing().ownerId == request.auth.uid
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'phone', 'location', 'logoUrl', 'workingHours',
+              'isOpen', 'currency', 'nextOrderSeq', 'pricing', 'printers', 'updatedAt'
+            ])
+          )
+          // Public customer atomic sequence increment strictly by +1 when shop is open
+          || (
+            existing().isOpen == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nextOrderSeq'])
+            && incoming().nextOrderSeq == existing().nextOrderSeq + 1
+          )
+        );
+
+      allow delete: if isValidSlug(slug)
+        && isVerified()
+        && existing().ownerId == request.auth.uid;
+
+      // Private orders — only shop owner can read, list, update, delete
+      match /orders/{orderId} {
+        allow get: if isValidSlug(slug) && isValidId(orderId)
+          && isSignedIn() && existing().ownerId == request.auth.uid;
+        allow list: if isValidSlug(slug)
+          && isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidSlug(slug)
+          && isValidId(orderId)
+          && isValidOrder(incoming(), slug, orderId)
+          && exists(/databases/$(database)/documents/shops/$(slug))
+          && incoming().ownerId == get(/databases/$(database)/documents/shops/$(slug)).data.ownerId
+          && incoming().status == 'received'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().orderNumber == getAfter(/databases/$(database)/documents/shops/$(slug)).data.nextOrderSeq - 1
+          && existsAfter(/databases/$(database)/documents/shops/$(slug)/orderTracking/$(incoming().trackingId))
+          && (
+            (incoming().source == 'customer' && get(/databases/$(database)/documents/shops/$(slug)).data.isOpen == true)
+            || (incoming().source == 'walkin' && isVerified() && request.auth.uid == incoming().ownerId)
+          );
+
+        allow update: if isValidSlug(slug)
+          && isValidId(orderId)
+          && isVerified()
+          && isValidOrder(incoming(), slug, orderId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().shopSlug == existing().shopSlug
+          && incoming().trackingId == existing().trackingId
+          && incoming().orderNumber == existing().orderNumber
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']);
+
+        allow delete: if isValidSlug(slug)
+          && isValidId(orderId)
+          && isVerified()
+          && existing().ownerId == request.auth.uid;
+
+        // Private chunked file storage for zero-dependency in-site uploads (owner-only read/delete)
+        match /fileChunks/{chunkId} {
+          allow get: if isValidSlug(slug) && isValidId(orderId) && isValidId(chunkId)
+            && isSignedIn() && existing().ownerId == request.auth.uid;
+          allow list: if isValidSlug(slug) && isValidId(orderId)
+            && isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+          allow create: if isValidSlug(slug)
+            && isValidId(orderId)
+            && isValidId(chunkId)
+            && isValidFileChunk(incoming(), slug, orderId, chunkId)
+            && exists(/databases/$(database)/documents/shops/$(slug))
+            && incoming().ownerId == get(/databases/$(database)/documents/shops/$(slug)).data.ownerId
+            && incoming().createdAt == request.time
+            && (
+              get(/databases/$(database)/documents/shops/$(slug)).data.isOpen == true
+              || (isVerified() && request.auth.uid == incoming().ownerId)
+            );
+
+          allow update: if false;
+
+          allow delete: if isValidSlug(slug)
+            && isValidId(orderId)
+            && isValidId(chunkId)
+            && isVerified()
+            && existing().ownerId == request.auth.uid;
+        }
+      }
+
+      // PII-free public order tracker (no name, no phone, no file URL, no notes)
+      match /orderTracking/{trackingId} {
+        allow get: if isValidSlug(slug) && isValidId(trackingId) && trackingId.size() >= 8;
+        allow list: if isValidSlug(slug) && isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidSlug(slug)
+          && isValidId(trackingId)
+          && isValidTracking(incoming(), slug, trackingId)
+          && exists(/databases/$(database)/documents/shops/$(slug))
+          && incoming().ownerId == get(/databases/$(database)/documents/shops/$(slug)).data.ownerId
+          && incoming().status == 'received'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/shops/$(slug)/orders/$(incoming().orderId));
+
+        allow update: if isValidSlug(slug)
+          && isValidId(trackingId)
+          && isVerified()
+          && isValidTracking(incoming(), slug, trackingId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().orderId == existing().orderId
+          && incoming().trackingId == existing().trackingId
+          && incoming().shopSlug == existing().shopSlug
+          && incoming().orderNumber == existing().orderNumber
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if isValidSlug(slug)
+          && isValidId(trackingId)
+          && isVerified()
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+      allow create, update: if isValidId(uid)
+        && isSignedIn()
+        && request.auth.uid == uid
+        && isValidUserProfile(incoming(), uid)
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+    }
+  }
+}

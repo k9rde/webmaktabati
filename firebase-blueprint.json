@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "Shop": {
+      "title": "Shop",
+      "description": "University print shop configuration, public pricing, printers, and atomic order sequence counter.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "phone": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "location": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "logoUrl": { "type": "string", "minLength": 0, "maxLength": 60000 },
+        "workingHours": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "isOpen": { "type": "boolean" },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "nextOrderSeq": { "type": "integer" },
+        "pricing": { "type": "object" },
+        "printers": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "ownerId", "name", "isOpen", "nextOrderSeq", "pricing", "printers", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Private print order containing student details, file metadata, print options, and status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "shopSlug": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "trackingId": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "orderNumber": { "type": "integer" },
+        "source": { "type": "string", "enum": ["customer", "walkin"] },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "studentPhone": { "type": "string", "minLength": 0, "maxLength": 30 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "fileType": { "type": "string", "enum": ["pdf", "word", "excel", "powerpoint", "image", "other"] },
+        "fileSize": { "type": "integer" },
+        "fileUrl": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "storagePath": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "pagesCount": { "type": "integer" },
+        "pageRange": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "copies": { "type": "integer" },
+        "colorMode": { "type": "string", "enum": ["bw", "color"] },
+        "duplex": { "type": "boolean" },
+        "binding": { "type": "boolean" },
+        "notes": { "type": "string", "minLength": 0, "maxLength": 500 },
+        "totalPrice": { "type": "number" },
+        "status": { "type": "string", "enum": ["received", "printing", "ready", "picked_up"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shopSlug", "ownerId", "trackingId", "orderNumber", "source", "studentName", "fileName", "fileType", "fileSize", "pagesCount", "copies", "colorMode", "duplex", "binding", "totalPrice", "status", "createdAt", "updatedAt", "expiresAt"]
+    },
+    "OrderTracking": {
+      "title": "OrderTracking",
+      "description": "PII-free public tracking document read by the customer with their unguessable tracking token.",
+      "type": "object",
+      "properties": {
+        "trackingId": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "shopSlug": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderNumber": { "type": "integer" },
+        "status": { "type": "string", "enum": ["received", "printing", "ready", "picked_up"] },
+        "totalPrice": { "type": "number" },
+        "pagesCount": { "type": "integer" },
+        "copies": { "type": "integer" },
+        "colorMode": { "type": "string", "enum": ["bw", "color"] },
+        "duplex": { "type": "boolean" },
+        "binding": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trackingId", "orderId", "shopSlug", "ownerId", "orderNumber", "status", "totalPrice", "pagesCount", "copies", "colorMode", "duplex", "binding", "createdAt", "updatedAt"]
+    },
+    "FileChunk": {
+      "title": "FileChunk",
+      "description": "Immutable chunked binary payload (base64) for print files uploaded directly inside the site without external Storage.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "shopSlug": { "type": "string", "minLength": 2, "maxLength": 48, "pattern": "^[a-z0-9-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "index": { "type": "integer" },
+        "totalChunks": { "type": "integer" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "contentType": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "data": { "type": "string", "minLength": 1, "maxLength": 780000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "shopSlug", "ownerId", "index", "totalChunks", "fileName", "contentType", "data", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner account link mapping UID to shop slug.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "shopSlug": { "type": "string", "minLength": 0, "maxLength": 48 },
+        "displayName": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/shops/{slug}": {
+      "schema": { "$ref": "Shop" },
+      "description": "Print shop settings, public pricing, printers, and atomic sequence counter."
+    },
+    "/shops/{slug}/orders/{orderId}": {
+      "schema": { "$ref": "Order" },
+      "description": "Private print orders readable and manageable strictly by the shop owner."
+    },
+    "/shops/{slug}/orders/{orderId}/fileChunks/{chunkId}": {
+      "schema": { "$ref": "FileChunk" },
+      "description": "Chunked base64 uploaded file data readable/deletable strictly by the shop owner."
+    },
+    "/shops/{slug}/orderTracking/{trackingId}": {
+      "schema": { "$ref": "OrderTracking" },
+      "description": "PII-free live order status tracker readable by unguessable trackingId."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Owner profile mapping authenticated UID to their shop slug."
+    }
+  }
+}

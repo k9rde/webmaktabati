@@ -1,0 +1,6 @@
+{
+  "name": "مكتبتي",
+  "description": "تطبيق ويب وتطبيق تقدمي (PWA) متكامل لإدارة طلبات الطباعة الجامعية والمطابع باللغة العربية مع باركود QR وتتبع لحظي للطلبات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

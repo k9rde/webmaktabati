@@ -1,0 +1,22 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Customers can upload print files up to 50MB under a unique order folder.
+    // Files are not publicly listable; download requires the unguessable token URL or owner session.
+    match /shops/{slug}/orders/{orderId}/{fileName} {
+      allow create: if slug.matches('^[a-z0-9-]{2,48}$')
+        && orderId.matches('^[a-zA-Z0-9_-]{8,128}$')
+        && fileName.size() >= 1 && fileName.size() <= 180
+        && request.resource.size > 0
+        && request.resource.size <= 50 * 1024 * 1024;
+
+      allow read: if request.auth != null;
+      allow delete: if request.auth != null;
+    }
+  }
+}
