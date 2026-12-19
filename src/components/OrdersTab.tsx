@@ -653,7 +653,7 @@ export const OrdersTab: React.FC<Props> = ({
           onClick={() => setShowWalkinModal(false)}
         >
           <div
-            className="glass-surface-elevated w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-[28px] p-5 sm:p-6 pb-safe animate-glass-in"
+            className="glass-surface-elevated w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-[28px] p-4 sm:p-6 pb-safe animate-glass-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
@@ -726,7 +726,7 @@ export const OrdersTab: React.FC<Props> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs text-slate-300 mb-1">عدد الصفحات</label>
                   <input
@@ -749,7 +749,7 @@ export const OrdersTab: React.FC<Props> = ({
                     className="input-glass w-full rounded-2xl px-3 py-2.5 text-sm tabular-nums min-h-[44px]"
                   />
                 </div>
-                <div>
+                <div className="col-span-2 sm:col-span-1">
                   <label className="block text-xs text-slate-300 mb-1">النطاق</label>
                   <input
                     type="text"

@@ -150,16 +150,16 @@ export const QrTab: React.FC<Props> = ({
           {shop.location && <p className="text-xs text-slate-400 mt-1">{shop.location}</p>}
         </div>
 
-        <div className="rounded-[28px] bg-white p-4 shadow-[0_0_40px_rgba(56,189,248,0.28)] mb-5">
-          <canvas ref={canvasRef} className="block w-[240px] h-[240px] sm:w-[270px] sm:h-[270px]" />
+        <div className="rounded-[28px] bg-white p-3.5 sm:p-4 shadow-[0_0_40px_rgba(56,189,248,0.28)] mb-5 w-full max-w-[292px] mx-auto">
+          <canvas ref={canvasRef} className="block w-full aspect-square !h-auto" />
         </div>
 
-        <div className="w-full glass-surface-soft rounded-2xl p-3 flex items-center justify-between gap-2 mb-2.5">
-          <span className="text-xs text-sky-200 ltr-isolate truncate px-2">{shopUrl}</span>
+        <div className="w-full glass-surface-soft rounded-2xl p-2.5 sm:p-3 flex items-center justify-between gap-2 mb-2.5 min-w-0">
+          <span className="text-[11px] sm:text-xs text-sky-200 ltr-isolate truncate px-1.5 min-w-0">{shopUrl}</span>
           <button
             type="button"
             onClick={handleCopy}
-            className="btn-glass-secondary rounded-xl px-3.5 py-2 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 min-h-[38px] cursor-pointer"
+            className="btn-glass-secondary rounded-xl px-3 sm:px-3.5 py-2 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 min-h-[38px] cursor-pointer"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-teal-300" /> : <Copy className="h-3.5 w-3.5 text-sky-300" />}
             {copied ? 'تم النسخ' : 'نسخ'}
@@ -248,7 +248,7 @@ export const QrTab: React.FC<Props> = ({
               <img
                 src={qrDataUrl}
                 alt={`QR ${shop.name}`}
-                className="w-[320px] h-[320px] mx-auto border-2 border-slate-900 rounded-3xl p-2 bg-white"
+                className="w-full max-w-[320px] aspect-square h-auto mx-auto border-2 border-slate-900 rounded-3xl p-2 bg-white"
               />
             )}
           </div>

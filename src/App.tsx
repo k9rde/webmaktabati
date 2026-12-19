@@ -68,6 +68,7 @@ import { PricingStatsTab } from './components/PricingStatsTab';
 import { SettingsTab } from './components/SettingsTab';
 import { CustomerShopView } from './components/CustomerShopView';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import maktabatiIcon from './assets/images/maktabati_icon_1797695839362.jpg';
 
 export default function App() {
   const isOnline = useOnlineStatus();
@@ -575,7 +576,7 @@ export default function App() {
   const openOrdersCount = orders.filter((o) => o.status !== 'picked_up').length;
 
   return (
-    <div dir="rtl" className="min-h-[100dvh] relative">
+    <div dir="rtl" className="min-h-[100dvh] relative overflow-x-clip">
       <AmbientBackground />
       <CelebrationParticles burstKey={burstKey} />
       <ToastBanner
@@ -584,13 +585,13 @@ export default function App() {
         onClose={() => setToast(null)}
       />
 
-      <div className="relative z-10 flex min-h-[100dvh]">
+      <div className="relative z-10 flex min-h-[100dvh] w-full">
         {/* Desktop Sidebar / Rail (RTL Right side) */}
         <aside className="hidden lg:flex flex-col w-72 shrink-0 p-4 sticky top-0 h-screen no-print">
           <div className="glass-surface-elevated rounded-[28px] h-full p-5 flex flex-col">
             <div className="flex items-center gap-3 pb-5 border-b border-white/10">
               <img
-                src={shop.logoUrl || '/src/assets/images/maktabati_icon_1797695839362.jpg'}
+                src={shop.logoUrl || maktabatiIcon}
                 alt={shop.name}
                 referrerPolicy="no-referrer"
                 className="h-12 w-12 rounded-[16px] border border-white/25 object-cover shrink-0"
@@ -665,7 +666,7 @@ export default function App() {
             <div className="glass-surface rounded-[22px] px-3.5 py-2.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
-                  src={shop.logoUrl || '/src/assets/images/maktabati_icon_1797695839362.jpg'}
+                  src={shop.logoUrl || maktabatiIcon}
                   alt={shop.name}
                   referrerPolicy="no-referrer"
                   className="h-9 w-9 rounded-xl border border-white/25 object-cover shrink-0"
@@ -682,7 +683,7 @@ export default function App() {
           </header>
 
           {/* Active Tab Workspace */}
-          <main className="flex-1 px-4 sm:px-6 lg:px-8 py-4 sm:py-6 pb-nav-safe lg:pb-8 max-w-6xl w-full mx-auto">
+          <main className="flex-1 min-w-0 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-nav-safe lg:pb-8 max-w-6xl w-full mx-auto">
             {activeTab === 'orders' && (
               <OrdersTab
                 shop={shop}
@@ -752,7 +753,7 @@ export default function App() {
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 px-3 pb-safe pointer-events-none no-print"
         aria-label="التنقل الرئيسي"
       >
-        <div className="glass-surface-elevated pointer-events-auto max-w-md mx-auto rounded-[28px] px-2 py-1.5 grid grid-cols-5 items-center relative">
+        <div className="glass-surface-elevated pointer-events-auto max-w-md mx-auto rounded-[26px] sm:rounded-[28px] px-1.5 sm:px-2 py-1.5 grid grid-cols-5 items-center relative">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.key;
@@ -768,16 +769,16 @@ export default function App() {
                     setActiveTab('orders');
                   }}
                   aria-label="الطلبات"
-                  className="relative flex flex-col items-center justify-center -mt-6 cursor-pointer"
+                  className="relative min-w-0 flex flex-col items-center justify-center -mt-5 sm:-mt-6 cursor-pointer"
                 >
                   <div
-                    className={`relative h-14 w-14 rounded-full flex items-center justify-center border-2 transition-transform duration-150 active:scale-95 ${
+                    className={`relative h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center border-2 transition-transform duration-150 active:scale-95 ${
                       active
                         ? 'bg-gradient-to-br from-sky-300 via-sky-400 to-teal-400 text-[#04101D] border-white/80 shadow-[0_10px_28px_rgba(56,189,248,0.65)] scale-105'
                         : 'bg-gradient-to-br from-sky-400 to-teal-400 text-[#04101D] border-white/50 shadow-[0_8px_22px_rgba(45,212,191,0.45)]'
                     }`}
                   >
-                    <Icon className="h-6 w-6" />
+                    <Icon className="h-5 w-5 sm:h-6 sm:w-6" />
                     {openOrdersCount > 0 && (
                       <span className="absolute -top-1 -left-1 h-5 min-w-[20px] px-1 rounded-full bg-rose-500 text-white border border-white/80 text-[10px] font-extrabold tabular-nums flex items-center justify-center shadow-lg">
                         {openOrdersCount}
@@ -785,7 +786,7 @@ export default function App() {
                     )}
                   </div>
                   <span
-                    className={`text-[10px] mt-1 font-bold ${
+                    className={`text-[10px] mt-1 font-bold truncate max-w-full ${
                       active ? 'text-sky-200' : 'text-slate-300'
                     }`}
                   >
@@ -803,12 +804,12 @@ export default function App() {
                   tapFeedback();
                   setActiveTab(item.key);
                 }}
-                className={`relative flex flex-col items-center justify-center py-2 rounded-2xl min-h-[50px] transition-colors cursor-pointer ${
+                className={`relative min-w-0 flex flex-col items-center justify-center py-2 px-0.5 rounded-2xl min-h-[48px] transition-colors cursor-pointer ${
                   active ? 'text-sky-300' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <Icon className="h-5 w-5" />
-                <span className={`text-[10px] mt-1 whitespace-nowrap ${active ? 'font-bold' : 'font-medium'}`}>
+                <Icon className="h-5 w-5 shrink-0" />
+                <span className={`text-[10px] mt-1 whitespace-nowrap truncate max-w-full ${active ? 'font-bold' : 'font-medium'}`}>
                   {item.label}
                 </span>
               </button>

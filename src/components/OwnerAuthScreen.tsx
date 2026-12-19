@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Loader2, QrCode, Printer, Smartphone, UserCircle2 } from 'lucide-react';
 import { PWAInstallButton } from './PWAInstallButton';
+import maktabatiIcon from '../assets/images/maktabati_icon_1797695839362.jpg';
+import printStudioBanner from '../assets/images/print_studio_banner_1797695840928.jpg';
 
 interface Props {
   onGoogleLogin: () => Promise<void>;
@@ -25,28 +27,28 @@ export const OwnerAuthScreen: React.FC<Props> = ({
   };
 
   return (
-    <div className="min-h-[100dvh] flex flex-col justify-center items-center p-4 sm:p-6 pb-safe pt-safe relative z-10">
-      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+    <div className="min-h-[100dvh] w-full flex flex-col justify-start lg:justify-center items-center p-4 sm:p-6 pb-10 pt-safe relative z-10 overflow-x-clip">
+      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-stretch my-auto">
         {/* Visual Brand Panel */}
         <div className="lg:col-span-7 glass-surface rounded-[28px] overflow-hidden flex flex-col animate-glass-in">
-          <div className="relative h-52 sm:h-64 lg:h-72 overflow-hidden">
+          <div className="relative h-44 sm:h-64 lg:h-72 overflow-hidden">
             <img
-              src="/src/assets/images/print_studio_banner_1797695840928.jpg"
+              src={printStudioBanner}
               alt="مكتبتي لإدارة طلبات الطباعة الجامعية"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#06101F] via-[#06101F]/45 to-transparent" />
-            <div className="absolute bottom-4 right-5 left-5 flex items-center gap-3.5">
+            <div className="absolute bottom-3.5 right-4 left-4 flex items-center gap-3">
               <img
-                src="/src/assets/images/maktabati_icon_1797695839362.jpg"
+                src={maktabatiIcon}
                 alt="أيقونة مكتبتي"
                 referrerPolicy="no-referrer"
-                className="h-14 w-14 sm:h-16 sm:w-16 rounded-[18px] border border-white/30 shadow-2xl shrink-0"
+                className="h-12 w-12 sm:h-16 sm:w-16 rounded-[16px] sm:rounded-[18px] border border-white/30 shadow-2xl shrink-0 object-cover"
               />
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">مكتبتي</h1>
-                <p className="text-xs sm:text-sm text-sky-200/90">نظام إدارة طلبات الطباعة الجامعية والمطابع</p>
+              <div className="min-w-0">
+                <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight truncate">مكتبتي</h1>
+                <p className="text-xs sm:text-sm text-sky-200/90 leading-snug">نظام إدارة طلبات الطباعة الجامعية والمطابع</p>
               </div>
             </div>
           </div>

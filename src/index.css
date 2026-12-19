@@ -15,25 +15,33 @@
   --safe-right: env(safe-area-inset-right, 0px);
 }
 
-html,
-body,
-#root {
+html {
   min-height: 100%;
-  background: linear-gradient(155deg, #050B16 0%, #071426 48%, #091B2C 100%);
-  background-attachment: fixed;
+  background-color: #050B16;
   color: #F1F5F9;
   font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-tap-highlight-color: transparent;
-  overscroll-behavior-y: contain;
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+body {
+  min-height: 100dvh;
+  margin: 0;
+  background-color: #050B16;
+  color: #F1F5F9;
+  overflow-x: clip;
+}
+
+#root {
+  min-height: 100dvh;
+  width: 100%;
 }
 
 /* iOS touch polish & safe-area utilities */
 button,
-a,
-input,
-select,
-textarea {
+a {
   touch-action: manipulation;
 }
 
@@ -46,7 +54,7 @@ textarea {
 }
 
 .pb-nav-safe {
-  padding-bottom: calc(6.5rem + var(--safe-bottom));
+  padding-bottom: calc(6.75rem + var(--safe-bottom));
 }
 
 .tabular-nums {
@@ -65,6 +73,8 @@ textarea {
   pointer-events: none;
   overflow: hidden;
   z-index: 0;
+  background: linear-gradient(155deg, #050B16 0%, #071426 48%, #091B2C 100%);
+  transform: translate3d(0, 0, 0);
 }
 
 .ambient-orb-cyan {
@@ -324,6 +334,21 @@ input[type='range'].glass-slider::-moz-range-thumb {
 
 .print-only {
   display: none;
+}
+
+@media (max-width: 768px) {
+  .glass-surface,
+  .glass-surface-elevated,
+  .glass-surface-soft {
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+  }
+
+  input:not([type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

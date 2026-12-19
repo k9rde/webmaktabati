@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Camera, Loader2, Trash2, Upload } from 'lucide-react';
+import maktabatiIcon from '../assets/images/maktabati_icon_1797695839362.jpg';
 
 interface Props {
   value: string;
@@ -7,7 +8,7 @@ interface Props {
   label?: string;
 }
 
-const DEFAULT_LOGO = '/src/assets/images/maktabati_icon_1797695839362.jpg';
+const DEFAULT_LOGO = maktabatiIcon;
 
 async function compressImageToDataUrl(file: File): Promise<string> {
   const objectUrl = URL.createObjectURL(file);

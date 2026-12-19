@@ -48,6 +48,7 @@ import {
 import { OrderProgressSteps, PriceChip } from './GlassUI';
 import { CelebrationParticles } from './CelebrationParticles';
 import { playClickSound, playSuccessChime } from '../lib/audio';
+import maktabatiIcon from '../assets/images/maktabati_icon_1797695839362.jpg';
 
 interface Props {
   slug: string;
@@ -409,10 +410,10 @@ export const CustomerShopView: React.FC<Props> = ({ slug, soundEnabled, onBackTo
         )}
 
         {/* Shop Hero Card */}
-        <header className="glass-surface rounded-[28px] p-5 flex items-center gap-4">
-          <div className="h-16 w-16 rounded-[18px] overflow-hidden border border-white/25 bg-[#091B2C] shrink-0">
+        <header className="glass-surface rounded-[24px] sm:rounded-[28px] p-4 sm:p-5 flex items-center gap-3 sm:gap-4">
+          <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-[16px] sm:rounded-[18px] overflow-hidden border border-white/25 bg-[#091B2C] shrink-0">
             <img
-              src={shop.logoUrl || '/src/assets/images/maktabati_icon_1797695839362.jpg'}
+              src={shop.logoUrl || maktabatiIcon}
               alt={shop.name}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
@@ -688,7 +689,7 @@ export const CustomerShopView: React.FC<Props> = ({ slug, soundEnabled, onBackTo
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] text-slate-300 mb-1">عدد الصفحات</label>
                   <input
@@ -711,7 +712,7 @@ export const CustomerShopView: React.FC<Props> = ({ slug, soundEnabled, onBackTo
                     className="input-glass w-full rounded-2xl px-3 py-2.5 text-sm font-bold tabular-nums min-h-[46px]"
                   />
                 </div>
-                <div>
+                <div className="col-span-2 sm:col-span-1">
                   <label className="block text-[11px] text-slate-300 mb-1">نطاق الصفحات</label>
                   <input
                     type="text"
