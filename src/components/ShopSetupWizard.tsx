@@ -156,7 +156,7 @@ export const ShopSetupWizard: React.FC<Props> = ({ ownerId, isGuest, onComplete,
             <label className="block text-xs font-semibold text-slate-200 mb-1.5">
               <span className="inline-flex items-center gap-1.5">
                 <MapPin className="h-3.5 w-3.5 text-teal-300" />
-                الموقع داخل الجامعة
+                عنوان المكتبة
               </span>
             </label>
             <input

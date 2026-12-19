@@ -130,7 +130,7 @@ export const SettingsTab: React.FC<Props> = ({
           </div>
         </div>
         <div>
-          <label className="block text-[11px] text-slate-300 mb-1">الموقع داخل الجامعة</label>
+          <label className="block text-[11px] text-slate-300 mb-1">عنوان المكتبة</label>
           <input
             type="text"
             value={profileLocation}
