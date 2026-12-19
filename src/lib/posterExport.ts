@@ -3,8 +3,9 @@ import QRCode from 'qrcode';
 import { Shop } from '../types';
 
 export function buildShopUrl(slug: string): string {
-  if (typeof window === 'undefined') return `https://maktabati.app/?shop=${slug}`;
-  return `${window.location.origin}/?shop=${encodeURIComponent(slug)}`;
+  const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+  if (typeof window === 'undefined') return `https://k9rde.github.io/webmaktabati/?shop=${slug}`;
+  return `${window.location.origin}${base}?shop=${encodeURIComponent(slug)}`;
 }
 
 export async function renderQrPosterCanvas(shop: Shop): Promise<HTMLCanvasElement> {

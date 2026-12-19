@@ -166,11 +166,13 @@ export const QrTab: React.FC<Props> = ({
           </button>
         </div>
 
-        <p className="text-[11px] text-slate-400 mb-5">
-          عند النشر على استضافة Firebase Hosting يصبح الرابط مختصراً:
-          {' '}
-          <span className="ltr-isolate text-sky-300/90 font-medium">macro-binder-lvc14.web.app/?shop={shop.slug}</span>
-        </p>
+        {typeof window !== 'undefined' && !window.location.hostname.endsWith('github.io') && (
+          <p className="text-[11px] text-slate-400 mb-5">
+            الرابط المختصر بعد تفعيل GitHub Pages:
+            {' '}
+            <span className="ltr-isolate text-sky-300/90 font-medium">k9rde.github.io/webmaktabati/?shop={shop.slug}</span>
+          </p>
+        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full mb-3">
           <button

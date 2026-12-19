@@ -6,7 +6,7 @@
 
 **نظام ويب ذكي لإدارة مكاتب الطباعة والاستنساخ الجامعية — سريع، أنيق، ويعمل مباشرة كـ PWA على iPhone وAndroid والكمبيوتر بدون تنزيل تطبيق.**
 
-[![Web App & PWA](https://img.shields.io/badge/Platform-Web%20%2B%20PWA-38BDF8?style=for-the-badge)](https://macro-binder-lvc14.web.app)
+[![Web App & PWA](https://img.shields.io/badge/Live-webmaktabati-38BDF8?style=for-the-badge)](https://k9rde.github.io/webmaktabati/)
 [![RTL Arabic](https://img.shields.io/badge/Language-العربية%20RTL-2DD4BF?style=for-the-badge)](#المميزات)
 [![Firebase](https://img.shields.io/badge/Backend-Firebase-0EA5E9?style=for-the-badge)](#النشر-على-رابط-مختصر)
 
