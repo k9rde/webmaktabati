@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   Check,
@@ -30,7 +30,6 @@ export const QrTab: React.FC<Props> = ({
   onTapSound,
   onNotify,
 }) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [copied, setCopied] = useState(false);
   const [exporting, setExporting] = useState<'png' | 'pdf' | 'share' | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -39,20 +38,11 @@ export const QrTab: React.FC<Props> = ({
   const shopUrl = buildShopUrl(shop.slug);
 
   useEffect(() => {
-    if (canvasRef.current) {
-      QRCode.toCanvas(canvasRef.current, shopUrl, {
-        width: 280,
-        margin: 1,
-        color: { dark: '#050B16', light: '#FFFFFF' },
-        errorCorrectionLevel: 'H',
-      }).catch((err) => console.error('QR render failed:', err));
-    }
-
     QRCode.toDataURL(shopUrl, {
-      width: 640,
+      width: 512,
       margin: 2,
       color: { dark: '#050B16', light: '#FFFFFF' },
-      errorCorrectionLevel: 'H',
+      errorCorrectionLevel: 'M',
     })
       .then((url) => setQrDataUrl(url))
       .catch((err) => console.error('QR data URL failed:', err));
@@ -137,21 +127,29 @@ export const QrTab: React.FC<Props> = ({
         </p>
       </div>
 
-      <div className="no-print glass-surface-elevated rounded-[28px] p-6 sm:p-8 flex flex-col items-center text-center animate-glass-in">
-        <div className="mb-4 flex flex-col items-center">
+      <div className="no-print glass-surface-elevated rounded-[26px] sm:rounded-[28px] p-4 sm:p-7 flex flex-col items-center text-center animate-glass-in">
+        <div className="mb-3.5 flex flex-col items-center">
           {shop.logoUrl && (
             <img
               src={shop.logoUrl}
               alt={shop.name}
-              className="w-16 h-16 rounded-2xl object-cover border border-white/15 shadow-lg mb-3"
+              className="w-14 h-14 rounded-2xl object-cover border border-white/15 shadow-lg mb-2.5"
             />
           )}
-          <h3 className="text-xl font-extrabold text-white">{shop.name}</h3>
-          {shop.location && <p className="text-xs text-slate-400 mt-1">{shop.location}</p>}
+          <h3 className="text-lg sm:text-xl font-extrabold text-white">{shop.name}</h3>
+          {shop.location && <p className="text-xs text-slate-400 mt-0.5">{shop.location}</p>}
         </div>
 
-        <div className="rounded-[28px] bg-white p-3.5 sm:p-4 shadow-[0_0_40px_rgba(56,189,248,0.28)] mb-5 w-full max-w-[292px] mx-auto">
-          <canvas ref={canvasRef} className="block w-full aspect-square !h-auto" />
+        <div className="rounded-[24px] bg-white p-3 shadow-[0_0_32px_rgba(56,189,248,0.24)] mb-4 w-[200px] h-[200px] sm:w-[228px] sm:h-[228px] mx-auto flex items-center justify-center overflow-hidden">
+          {qrDataUrl ? (
+            <img
+              src={qrDataUrl}
+              alt={`باركود ${shop.name}`}
+              className="block w-full h-full object-contain rounded-lg"
+            />
+          ) : (
+            <div className="w-full h-full rounded-xl bg-slate-100 animate-pulse" />
+          )}
         </div>
 
         <div className="w-full glass-surface-soft rounded-2xl p-2.5 sm:p-3 flex items-center justify-between gap-2 mb-2.5 min-w-0">

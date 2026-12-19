@@ -662,8 +662,8 @@ export default function App() {
         {/* Main Content Area */}
         <div className="flex-1 min-w-0 flex flex-col">
           {/* Compact Mobile Header */}
-          <header className="lg:hidden sticky top-0 z-30 px-4 pt-safe pb-2 no-print">
-            <div className="glass-surface rounded-[22px] px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <header className="lg:hidden sticky top-0 z-30 px-3 sm:px-4 pt-safe pb-2 no-print">
+            <div className="rounded-[22px] bg-[#061224]/92 backdrop-blur-xl border border-white/15 shadow-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
                   src={shop.logoUrl || maktabatiIcon}
@@ -753,7 +753,7 @@ export default function App() {
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 px-3 pb-safe pointer-events-none no-print"
         aria-label="التنقل الرئيسي"
       >
-        <div className="glass-surface-elevated pointer-events-auto max-w-md mx-auto rounded-[26px] sm:rounded-[28px] px-1.5 sm:px-2 py-1.5 grid grid-cols-5 items-center relative">
+        <div className="pointer-events-auto max-w-md mx-auto rounded-[26px] sm:rounded-[28px] bg-[#071528]/94 backdrop-blur-xl border border-white/15 shadow-[0_18px_46px_-12px_rgba(0,0,0,0.9)] px-1.5 sm:px-2 py-1.5 grid grid-cols-5 items-center relative">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.key;
