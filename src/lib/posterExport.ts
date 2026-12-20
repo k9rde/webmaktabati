@@ -2,10 +2,32 @@ import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import { Shop } from '../types';
 
+export const PUBLIC_APP_URL = 'https://k9rde.github.io/webmaktabati/';
+
 export function buildShopUrl(slug: string): string {
+  const encoded = encodeURIComponent(slug);
+  if (typeof window === 'undefined') return `${PUBLIC_APP_URL}?shop=${encoded}`;
+
+  const host = window.location.hostname;
   const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
-  if (typeof window === 'undefined') return `https://k9rde.github.io/webmaktabati/?shop=${slug}`;
-  return `${window.location.origin}${base}?shop=${encodeURIComponent(slug)}`;
+
+  if (host.endsWith('github.io')) {
+    const path = base === '/' ? '/webmaktabati/' : base;
+    return `${window.location.origin}${path}?shop=${encoded}`;
+  }
+
+  // When previewing inside AI Studio or localhost, generate the live GitHub Pages URL
+  const isPreviewHost =
+    host.includes('ais-dev-') ||
+    host.includes('ais-pre-') ||
+    host === 'localhost' ||
+    host === '127.0.0.1';
+
+  if (isPreviewHost) {
+    return `${PUBLIC_APP_URL}?shop=${encoded}`;
+  }
+
+  return `${window.location.origin}${base}?shop=${encoded}`;
 }
 
 export async function renderQrPosterCanvas(shop: Shop): Promise<HTMLCanvasElement> {
@@ -106,9 +128,9 @@ export async function renderQrPosterCanvas(shop: Shop): Promise<HTMLCanvasElemen
   const qrCanvas = document.createElement('canvas');
   await QRCode.toCanvas(qrCanvas, url, {
     width: 600,
-    margin: 1,
+    margin: 2,
     color: { dark: '#050B16', light: '#FFFFFF' },
-    errorCorrectionLevel: 'H',
+    errorCorrectionLevel: 'M',
   });
   ctx.drawImage(qrCanvas, qrBoxX + 40, qrBoxY + 40, 600, 600);
 
@@ -119,7 +141,7 @@ export async function renderQrPosterCanvas(shop: Shop): Promise<HTMLCanvasElemen
 
   ctx.fillStyle = '#CBD5E1';
   ctx.font = '500 32px "IBM Plex Sans Arabic", "Cairo", sans-serif';
-  ctx.fillText('يدعم PDF • Word • Excel • PowerPoint • الصور حتى 50MB', width / 2, qrBoxY + qrBoxSize + 176);
+  ctx.fillText('يدعم PDF • Word • Excel • PowerPoint • الصور حتى 10MB', width / 2, qrBoxY + qrBoxSize + 176);
 
   ctx.fillStyle = '#94A3B8';
   ctx.font = '500 28px "IBM Plex Sans Arabic", "Cairo", sans-serif';

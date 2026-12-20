@@ -152,7 +152,7 @@ export const QrTab: React.FC<Props> = ({
           )}
         </div>
 
-        <div className="w-full glass-surface-soft rounded-2xl p-2.5 sm:p-3 flex items-center justify-between gap-2 mb-2.5 min-w-0">
+        <div className="w-full glass-surface-soft rounded-2xl p-2.5 sm:p-3 flex items-center justify-between gap-2 mb-4 min-w-0">
           <span className="text-[11px] sm:text-xs text-sky-200 ltr-isolate truncate px-1.5 min-w-0">{shopUrl}</span>
           <button
             type="button"
@@ -163,14 +163,6 @@ export const QrTab: React.FC<Props> = ({
             {copied ? 'تم النسخ' : 'نسخ'}
           </button>
         </div>
-
-        {typeof window !== 'undefined' && !window.location.hostname.endsWith('github.io') && (
-          <p className="text-[11px] text-slate-400 mb-5">
-            الرابط المختصر بعد تفعيل GitHub Pages:
-            {' '}
-            <span className="ltr-isolate text-sky-300/90 font-medium">k9rde.github.io/webmaktabati/?shop={shop.slug}</span>
-          </p>
-        )}
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full mb-3">
           <button

@@ -31,7 +31,7 @@ jobs:
 
       - name: Build Web + PWA for GitHub Pages
         env:
-          VITE_BASE_PATH: "/${{ github.event.repository.name }}/"
+          VITE_BASE_PATH: "/${{ github.event.repository.name || 'webmaktabati' }}/"
         run: npm run build
 
       - name: Upload Pages artifact

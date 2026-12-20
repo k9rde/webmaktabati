@@ -192,7 +192,7 @@ export const ShopSetupWizard: React.FC<Props> = ({ ownerId, isGuest, onComplete,
             />
             <div className="mt-2 flex items-center justify-between gap-2 text-xs">
               <span className="text-slate-400 ltr-isolate truncate">
-                /?shop=<strong className="text-sky-300">{previewSlug}</strong>
+                k9rde.github.io/webmaktabati/?shop=<strong className="text-sky-300">{previewSlug}</strong>
               </span>
               {slugStatus === 'checking' && <span className="text-slate-400">جاري التحقق...</span>}
               {slugStatus === 'ok' && (
