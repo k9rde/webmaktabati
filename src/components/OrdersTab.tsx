@@ -3,9 +3,10 @@ import {
   ArrowLeft,
   BookOpen,
   Copy,
-  Download,
+  ExternalLink,
   FileSpreadsheet,
   FileText,
+  FolderOpen,
   Image as ImageIcon,
   Layers,
   MessageCircle,
@@ -110,13 +111,30 @@ export const OrdersTab: React.FC<Props> = ({
   const [resetting, setResetting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [printOrder, setPrintOrder] = useState<PrintOrder | null>(null);
+  const [previewFile, setPreviewFile] = useState<{
+    order: PrintOrder;
+    url: string;
+    fileName: string;
+    contentType: string;
+    isObjectUrl: boolean;
+  } | null>(null);
+  const [sendingToPrint, setSendingToPrint] = useState(false);
+  const [printImageSrc, setPrintImageSrc] = useState<string | null>(null);
+  const previewIframeRef = React.useRef<HTMLIFrameElement | null>(null);
 
   React.useEffect(() => {
-    const onAfterPrint = () => setPrintOrder(null);
+    const onAfterPrint = () => setPrintImageSrc(null);
     window.addEventListener('afterprint', onAfterPrint);
     return () => window.removeEventListener('afterprint', onAfterPrint);
   }, []);
+
+  React.useEffect(() => {
+    return () => {
+      if (previewFile?.isObjectUrl) {
+        URL.revokeObjectURL(previewFile.url);
+      }
+    };
+  }, [previewFile]);
 
   // Walk-in form state
   const [wName, setWName] = useState('');
@@ -172,68 +190,120 @@ export const OrdersTab: React.FC<Props> = ({
     return map;
   }, [orders]);
 
-  const handlePrint = (order: PrintOrder) => {
-    onTapSound();
-    setPrintOrder(order);
-    setTimeout(() => {
-      window.print();
-    }, 120);
+  const closePreview = () => {
+    setPreviewFile((prev) => {
+      if (prev?.isObjectUrl) {
+        URL.revokeObjectURL(prev.url);
+      }
+      return null;
+    });
   };
 
   const handleOpenFile = async (order: PrintOrder) => {
     onTapSound();
+    let url = '';
+    let fileName = order.fileName;
+    let contentType =
+      order.fileType === 'pdf'
+        ? 'application/pdf'
+        : order.fileType === 'image'
+          ? 'image/*'
+          : 'application/octet-stream';
+    let isObjectUrl = false;
+
     if (order.fileUrl) {
-      const a = document.createElement('a');
-      a.href = order.fileUrl;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.download = order.fileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      return;
-    }
-    if (isChunkedStoragePath(order.storagePath)) {
+      url = order.fileUrl;
+    } else if (isChunkedStoragePath(order.storagePath)) {
       setDownloadingId(order.id);
       try {
-        const { blob, fileName } = await downloadOrderFileFromFirestoreChunks(
+        const res = await downloadOrderFileFromFirestoreChunks(
           shop.slug,
           order.id,
           shop.ownerId,
           order.fileName,
           order.storagePath
         );
-        const objUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = objUrl;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
-        onNotify('تم تنزيل الملف بنجاح.');
+        url = URL.createObjectURL(res.blob);
+        fileName = res.fileName;
+        contentType = res.contentType;
+        isObjectUrl = true;
       } catch {
-        onNotify('تعذّر تحميل الملف من الخادم، قد يكون محذوفاً أو الاتصال غير مستقر.', 'error');
+        onNotify('تعذّر فتح الملف من الخادم، قد يكون محذوفاً أو الاتصال غير مستقر.', 'error');
+        setDownloadingId(null);
+        return;
       } finally {
         setDownloadingId(null);
       }
-      return;
-    }
-    if (order.localFileKey) {
+    } else if (order.localFileKey) {
       const blob = await getLocalFileBlob(order.localFileKey);
       if (blob) {
-        const objUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = objUrl;
-        a.download = order.fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
-        return;
+        url = URL.createObjectURL(blob);
+        contentType = blob.type || contentType;
+        isObjectUrl = true;
       }
     }
-    onNotify('هذا الطلب لا يحتوي على ملف مرفق للتنزيل.', 'info');
+
+    if (!url) {
+      onNotify('هذا الطلب لا يحتوي على ملف مرفق للفتح.', 'info');
+      return;
+    }
+
+    // Open in-app file viewer modal
+    setPreviewFile({ order, url, fileName, contentType, isObjectUrl });
+
+    // Automatically advance status bar: وصل الطلب -> تم فتح الملف
+    if (order.status === 'received') {
+      try {
+        await onAdvanceStatus(order, 'printing');
+        onNotify('تم فتح الملف وتحديث حالة الطلب.');
+      } catch {
+        // leave file open even if status update fails
+      }
+    }
+  };
+
+  const handleSendToPrinter = async () => {
+    if (!previewFile) return;
+    onTapSound();
+    setSendingToPrint(true);
+    const { order, url, contentType } = previewFile;
+    const isImage = order.fileType === 'image' || contentType.startsWith('image/');
+    const isPdf = order.fileType === 'pdf' || contentType === 'application/pdf';
+
+    try {
+      if (isImage) {
+        setPrintImageSrc(url);
+        setTimeout(() => {
+          try {
+            window.print();
+          } catch {
+            setPrintImageSrc(null);
+          }
+        }, 120);
+      } else if (isPdf && previewIframeRef.current?.contentWindow) {
+        try {
+          previewIframeRef.current.contentWindow.focus();
+          previewIframeRef.current.contentWindow.print();
+        } catch {
+          window.print();
+        }
+      } else {
+        window.print();
+      }
+
+      // Automatically advance status bar: -> تمت الطباعة
+      if (order.status === 'received' || order.status === 'printing') {
+        await onAdvanceStatus(order, 'ready');
+        setPreviewFile((prev) =>
+          prev ? { ...prev, order: { ...prev.order, status: 'ready' } } : null
+        );
+        onNotify('تم إرسال الملف للطابعة وتحديث الحالة إلى «تمت الطباعة».');
+      }
+    } catch {
+      onNotify('تعذّر تشغيل الطباعة مباشرة، يمكنك استخدام زر «فتح بالمتصفح».', 'info');
+    } finally {
+      setSendingToPrint(false);
+    }
   };
 
   const handleAdvance = async (order: PrintOrder) => {
@@ -292,9 +362,9 @@ export const OrdersTab: React.FC<Props> = ({
 
   const filters: { key: FilterKey; label: string }[] = [
     { key: 'all', label: 'الكل' },
-    { key: 'received', label: 'وصل الملف' },
-    { key: 'printing', label: 'على الماكينة' },
-    { key: 'ready', label: 'جاهز للاستلام' },
+    { key: 'received', label: 'وصل الطلب' },
+    { key: 'printing', label: 'تم فتح الملف' },
+    { key: 'ready', label: 'تمت الطباعة' },
     { key: 'picked_up', label: 'تم الاستلام' },
   ];
 
@@ -497,10 +567,10 @@ export const OrdersTab: React.FC<Props> = ({
                       type="button"
                       disabled={downloadingId === order.id}
                       onClick={() => handleOpenFile(order)}
-                      className="btn-glass-secondary rounded-xl px-2.5 py-1.5 text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 min-h-[36px] cursor-pointer disabled:opacity-60"
+                      className="btn-glass-secondary rounded-xl px-3 py-1.5 text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 min-h-[36px] cursor-pointer disabled:opacity-60 border-sky-300/35 text-sky-200"
                     >
-                      <Download className="h-3.5 w-3.5 text-sky-300" />
-                      {downloadingId === order.id ? 'جاري...' : 'تنزيل'}
+                      <FolderOpen className="h-3.5 w-3.5 text-sky-300" />
+                      {downloadingId === order.id ? 'جاري الفتح...' : 'فتح الملف'}
                     </button>
                   )}
                 </div>
@@ -567,7 +637,7 @@ export const OrdersTab: React.FC<Props> = ({
                     const waUrl = buildWhatsAppUrl(
                       order.studentPhone,
                       order.status === 'ready'
-                        ? `مرحباً ${order.studentName}، طلبك رقم #${order.orderNumber} في ${shop.name} جاهز للاستلام الآن ✅\nالمبلغ: ${formatPrice(order.totalPrice, shop.currency)}`
+                        ? `مرحباً ${order.studentName}، تمت طباعة طلبك رقم #${order.orderNumber} في ${shop.name} وهو جاهز للاستلام الآن ✅\nالمبلغ: ${formatPrice(order.totalPrice, shop.currency)}`
                         : `مرحباً ${order.studentName}، بخصوص طلبك رقم #${order.orderNumber} في ${shop.name} (${ORDER_STATUS_META[order.status].label}).`
                     );
                     return waUrl ? (
@@ -583,16 +653,6 @@ export const OrdersTab: React.FC<Props> = ({
                       </a>
                     ) : null;
                   })()}
-
-                  <button
-                    type="button"
-                    onClick={() => handlePrint(order)}
-                    className="btn-glass-secondary rounded-2xl px-3 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 min-h-[44px] shrink-0 cursor-pointer"
-                    aria-label="طباعة الطلب"
-                  >
-                    <Printer className="h-4 w-4 text-sky-300" />
-                    <span className="hidden sm:inline">طباعة</span>
-                  </button>
 
                   <button
                     type="button"
@@ -612,36 +672,117 @@ export const OrdersTab: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Printable AirPrint Ticket (visible only during window.print()) */}
-      {printOrder && (
-        <div className="print-only print-ticket" dir="rtl">
-          <div style={{ textAlign: 'center', marginBottom: 20 }}>
-            <h1 style={{ fontSize: 26, fontWeight: 800, margin: 0 }}>{shop.name}</h1>
-            {shop.location && <p style={{ fontSize: 13, color: '#475569' }}>{shop.location}</p>}
-            {shop.phone && <p style={{ fontSize: 13, color: '#475569' }}>{shop.phone}</p>}
-          </div>
-          <hr style={{ borderColor: '#cbd5e1', margin: '14px 0' }} />
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h2 style={{ fontSize: 24, fontWeight: 800, margin: 0 }}>طلب #{printOrder.orderNumber}</h2>
-            <span style={{ fontSize: 20, fontWeight: 700 }}>
-              {formatPrice(printOrder.totalPrice, shop.currency)}
-            </span>
-          </div>
-          <div style={{ marginTop: 14, fontSize: 14, lineHeight: 1.9 }}>
-            <p><strong>الطالب:</strong> {printOrder.studentName}</p>
-            {printOrder.studentPhone && <p><strong>الهاتف:</strong> {printOrder.studentPhone}</p>}
-            <p><strong>الملف:</strong> {printOrder.fileName}</p>
-            <p>
-              <strong>المواصفات:</strong> {printOrder.pagesCount} صفحة ({printOrder.pageRange || 'الكل'}) ·{' '}
-              {printOrder.colorMode === 'color' ? 'ملون' : 'أبيض وأسود'} ·{' '}
-              {printOrder.duplex ? 'وجهين' : 'وجه واحد'} · {printOrder.copies} نسخة
-              {printOrder.binding ? ' · مع غلاف تجليد' : ''}
-            </p>
-            <p>
-              <strong>الطابعة المقترحة:</strong>{' '}
-              {printOrder.colorMode === 'color' ? shop.printers.colorName : shop.printers.bwName}
-            </p>
-            {printOrder.notes && <p><strong>ملاحظات:</strong> {printOrder.notes}</p>}
+      {/* Printable Image Layer (visible only during window.print() when printing an image file) */}
+      {printImageSrc && (
+        <div className="print-only text-center">
+          <img
+            src={printImageSrc}
+            alt="ملف الطباعة"
+            style={{ maxWidth: '100%', maxHeight: '100vh', margin: '0 auto', objectFit: 'contain' }}
+          />
+        </div>
+      )}
+
+      {/* In-App File Preview & Print Modal */}
+      {previewFile && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 no-print"
+          onClick={closePreview}
+        >
+          <div
+            className="glass-surface-elevated w-full max-w-3xl h-[90dvh] rounded-[26px] sm:rounded-[28px] flex flex-col overflow-hidden animate-glass-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 sm:px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                  {previewFile.fileName}
+                </h3>
+                <p className="text-[11px] text-slate-300 truncate">
+                  طلب <span className="ltr-isolate font-bold text-sky-300">#{previewFile.order.orderNumber}</span>
+                  {' · '}{previewFile.order.studentName}
+                  {' · '}{previewFile.order.pagesCount} صفحة · {previewFile.order.copies} نسخة
+                  {' · '}{previewFile.order.colorMode === 'color' ? 'ملون' : 'أبيض وأسود'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closePreview}
+                aria-label="إغلاق"
+                className="h-9 w-9 rounded-full flex items-center justify-center text-slate-300 hover:bg-white/10 shrink-0 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 bg-[#040A14] overflow-auto flex items-center justify-center p-2 sm:p-3">
+              {previewFile.order.fileType === 'image' ||
+              previewFile.contentType.startsWith('image/') ? (
+                <img
+                  src={previewFile.url}
+                  alt={previewFile.fileName}
+                  className="max-w-full max-h-full object-contain rounded-xl"
+                />
+              ) : previewFile.order.fileType === 'pdf' ||
+                previewFile.contentType === 'application/pdf' ? (
+                <iframe
+                  ref={previewIframeRef}
+                  src={previewFile.url}
+                  title={previewFile.fileName}
+                  className="w-full h-full rounded-xl bg-white border-0"
+                />
+              ) : (
+                <div className="text-center p-6 space-y-4 max-w-sm">
+                  <div className="mx-auto h-16 w-16 rounded-2xl bg-sky-400/12 border border-sky-300/25 flex items-center justify-center">
+                    <FileIcon type={previewFile.order.fileType} />
+                  </div>
+                  <p className="text-sm font-bold text-white break-all">{previewFile.fileName}</p>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    هذا النوع من الملفات يُفتح عبر تطبيقات الجهاز (Word / Excel / PowerPoint). افتحه ثم اضغط «إرسال للطابعة» لتحديث حالة الطلب.
+                  </p>
+                  <a
+                    href={previewFile.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download={previewFile.fileName}
+                    className="btn-glass-secondary inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold min-h-[44px]"
+                  >
+                    <ExternalLink className="h-4 w-4 text-sky-300" />
+                    فتح الملف بتطبيق الجهاز
+                  </a>
+                </div>
+              )}
+            </div>
+
+            <div className="px-4 sm:px-5 py-3 border-t border-white/10 flex flex-wrap items-center gap-2.5 shrink-0 pb-safe">
+              <button
+                type="button"
+                disabled={sendingToPrint}
+                onClick={handleSendToPrinter}
+                className="btn-glass-primary flex-1 rounded-2xl py-3 px-4 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 min-h-[48px] cursor-pointer"
+              >
+                <Printer className="h-4 w-4" />
+                <span>{sendingToPrint ? 'جاري الإرسال...' : 'إرسال للطابعة'}</span>
+              </button>
+
+              <a
+                href={previewFile.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-glass-secondary rounded-2xl py-3 px-3.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 min-h-[48px]"
+              >
+                <ExternalLink className="h-4 w-4 text-sky-300" />
+                <span className="hidden sm:inline">فتح بالمتصفح</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={closePreview}
+                className="btn-glass-secondary rounded-2xl py-3 px-4 text-xs font-semibold min-h-[48px] cursor-pointer"
+              >
+                إغلاق
+              </button>
+            </div>
           </div>
         </div>
       )}

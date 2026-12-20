@@ -1,5 +1,5 @@
 import React from 'react';
-import { Banknote, CheckCircle2, FileCheck2, PackageCheck, Printer } from 'lucide-react';
+import { Banknote, FileCheck2, FolderOpen, PackageCheck, Printer } from 'lucide-react';
 import { ORDER_STATUS_META, OrderStatus } from '../types';
 import { formatPrice } from '../lib/pricing';
 
@@ -36,8 +36,8 @@ export const PriceChip: React.FC<{
 
 const STEPS: { key: OrderStatus; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: 'received', icon: FileCheck2 },
-  { key: 'printing', icon: Printer },
-  { key: 'ready', icon: CheckCircle2 },
+  { key: 'printing', icon: FolderOpen },
+  { key: 'ready', icon: Printer },
   { key: 'picked_up', icon: PackageCheck },
 ];
 
@@ -70,8 +70,8 @@ export const OrderProgressSteps: React.FC<{ status: OrderStatus; compact?: boole
                   <Icon className={compact ? 'h-3.5 w-3.5' : 'h-4.5 w-4.5'} />
                 </div>
                 <span
-                  className={`text-center truncate max-w-[74px] ${
-                    compact ? 'text-[10px]' : 'text-[11px]'
+                  className={`text-center leading-tight max-w-[82px] ${
+                    compact ? 'text-[9.5px] sm:text-[10px]' : 'text-[10.5px] sm:text-[11px]'
                   } ${active ? 'text-sky-100 font-semibold' : 'text-slate-400'}`}
                 >
                   {compact
