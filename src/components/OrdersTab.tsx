@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   BookOpen,
@@ -9,6 +10,7 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Layers,
+  Loader2,
   MessageCircle,
   Palette,
   Phone,
@@ -17,6 +19,7 @@ import {
   Printer,
   RotateCcw,
   Search,
+  Share2,
   Trash2,
   User,
   Wifi,
@@ -40,6 +43,7 @@ import {
   formatRelativeArabic,
 } from '../lib/pricing';
 import { getLocalFileBlob } from '../lib/localStore';
+import { RenderedPdfPage, renderPdfPagesToImages } from '../lib/pdfUtils';
 import {
   downloadOrderFileFromFirestoreChunks,
   isChunkedStoragePath,
@@ -114,27 +118,61 @@ export const OrdersTab: React.FC<Props> = ({
   const [previewFile, setPreviewFile] = useState<{
     order: PrintOrder;
     url: string;
+    blob: Blob | null;
     fileName: string;
     contentType: string;
     isObjectUrl: boolean;
   } | null>(null);
+  const [pdfPages, setPdfPages] = useState<RenderedPdfPage[]>([]);
+  const [pdfTotalPages, setPdfTotalPages] = useState(0);
+  const [pdfTruncated, setPdfTruncated] = useState(false);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfProgress, setPdfProgress] = useState<{ done: number; total: number } | null>(null);
+  const [pdfError, setPdfError] = useState(false);
   const [sendingToPrint, setSendingToPrint] = useState(false);
-  const [printImageSrc, setPrintImageSrc] = useState<string | null>(null);
-  const previewIframeRef = React.useRef<HTMLIFrameElement | null>(null);
+  const [printPageUrls, setPrintPageUrls] = useState<string[]>([]);
+  const pdfAbortRef = React.useRef<AbortController | null>(null);
+  const printCleanupTimerRef = React.useRef<number | null>(null);
 
-  React.useEffect(() => {
-    const onAfterPrint = () => setPrintImageSrc(null);
-    window.addEventListener('afterprint', onAfterPrint);
-    return () => window.removeEventListener('afterprint', onAfterPrint);
+  const cleanupPrintPortal = React.useCallback(() => {
+    document.body.classList.remove('printing-file');
+    setPrintPageUrls([]);
+    if (printCleanupTimerRef.current) {
+      window.clearTimeout(printCleanupTimerRef.current);
+      printCleanupTimerRef.current = null;
+    }
   }, []);
 
   React.useEffect(() => {
+    window.addEventListener('afterprint', cleanupPrintPortal);
     return () => {
-      if (previewFile?.isObjectUrl) {
-        URL.revokeObjectURL(previewFile.url);
+      window.removeEventListener('afterprint', cleanupPrintPortal);
+      cleanupPrintPortal();
+    };
+  }, [cleanupPrintPortal]);
+
+  const activeObjectUrlRef = React.useRef<string | null>(null);
+
+  const isPreviewOpen = previewFile !== null;
+  React.useEffect(() => {
+    if (!isPreviewOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isPreviewOpen]);
+
+  // Only abort PDF work and revoke blob URL on actual component unmount
+  React.useEffect(() => {
+    return () => {
+      pdfAbortRef.current?.abort();
+      if (activeObjectUrlRef.current) {
+        URL.revokeObjectURL(activeObjectUrlRef.current);
+        activeObjectUrlRef.current = null;
       }
     };
-  }, [previewFile]);
+  }, []);
 
   // Walk-in form state
   const [wName, setWName] = useState('');
@@ -191,17 +229,106 @@ export const OrdersTab: React.FC<Props> = ({
   }, [orders]);
 
   const closePreview = () => {
-    setPreviewFile((prev) => {
-      if (prev?.isObjectUrl) {
-        URL.revokeObjectURL(prev.url);
+    pdfAbortRef.current?.abort();
+    pdfAbortRef.current = null;
+    if (activeObjectUrlRef.current) {
+      URL.revokeObjectURL(activeObjectUrlRef.current);
+      activeObjectUrlRef.current = null;
+    }
+    setPdfPages([]);
+    setPdfTotalPages(0);
+    setPdfTruncated(false);
+    setPdfLoading(false);
+    setPdfProgress(null);
+    setPdfError(false);
+    setPreviewFile(null);
+  };
+
+  const waitForImagesAndPrint = async (urls: string[]) => {
+    // Pre-decode every printable page image so Android Chrome / AirPrint preview renders crisp full pages
+    await Promise.all(
+      urls.map(
+        (src) =>
+          new Promise<void>((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+              if (typeof img.decode === 'function') {
+                img.decode().catch(() => {}).finally(resolve);
+              } else {
+                resolve();
+              }
+            };
+            img.onerror = () => resolve();
+            img.src = src;
+          })
+      )
+    );
+
+    setPrintPageUrls(urls);
+    document.body.classList.add('printing-file');
+
+    // Wait two animation frames so the body portal DOM is painted before print preview snapshots it
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+
+    if (printCleanupTimerRef.current) {
+      window.clearTimeout(printCleanupTimerRef.current);
+    }
+    // Safety cleanup in case afterprint does not fire on some mobile WebViews
+    printCleanupTimerRef.current = window.setTimeout(cleanupPrintPortal, 60000);
+
+    window.print();
+  };
+
+  const loadPdfPreview = async (source: Blob | ArrayBuffer) => {
+    pdfAbortRef.current?.abort();
+    const controller = new AbortController();
+    pdfAbortRef.current = controller;
+
+    setPdfPages([]);
+    setPdfTotalPages(0);
+    setPdfTruncated(false);
+    setPdfError(false);
+    setPdfLoading(true);
+    setPdfProgress(null);
+
+    try {
+      const rendered = await renderPdfPagesToImages(source, {
+        targetWidth: 1600,
+        maxPages: 40,
+        quality: 0.9,
+        signal: controller.signal,
+        onProgress: (done, total) => {
+          if (!controller.signal.aborted) {
+            setPdfProgress({ done, total });
+          }
+        },
+      });
+      if (!controller.signal.aborted) {
+        setPdfPages(rendered.pages);
+        setPdfTotalPages(rendered.totalPages);
+        setPdfTruncated(rendered.truncated);
       }
-      return null;
-    });
+      return rendered.pages;
+    } catch (err) {
+      console.error('PDF preview render failed:', err);
+      if (!controller.signal.aborted) {
+        setPdfError(true);
+      }
+      return [];
+    } finally {
+      if (!controller.signal.aborted) {
+        setPdfLoading(false);
+        setPdfProgress(null);
+      }
+    }
   };
 
   const handleOpenFile = async (order: PrintOrder) => {
     onTapSound();
     let url = '';
+    let blob: Blob | null = null;
     let fileName = order.fileName;
     let contentType =
       order.fileType === 'pdf'
@@ -223,6 +350,7 @@ export const OrdersTab: React.FC<Props> = ({
           order.fileName,
           order.storagePath
         );
+        blob = res.blob;
         url = URL.createObjectURL(res.blob);
         fileName = res.fileName;
         contentType = res.contentType;
@@ -235,10 +363,11 @@ export const OrdersTab: React.FC<Props> = ({
         setDownloadingId(null);
       }
     } else if (order.localFileKey) {
-      const blob = await getLocalFileBlob(order.localFileKey);
-      if (blob) {
-        url = URL.createObjectURL(blob);
-        contentType = blob.type || contentType;
+      const localBlob = await getLocalFileBlob(order.localFileKey);
+      if (localBlob) {
+        blob = localBlob;
+        url = URL.createObjectURL(localBlob);
+        contentType = localBlob.type || contentType;
         isObjectUrl = true;
       }
     }
@@ -248,17 +377,101 @@ export const OrdersTab: React.FC<Props> = ({
       return;
     }
 
-    // Open in-app file viewer modal
-    setPreviewFile({ order, url, fileName, contentType, isObjectUrl });
+    const isPdf = order.fileType === 'pdf' || contentType === 'application/pdf';
+
+    // Release any previously open object URL before replacing it
+    if (activeObjectUrlRef.current) {
+      URL.revokeObjectURL(activeObjectUrlRef.current);
+      activeObjectUrlRef.current = null;
+    }
+    if (isObjectUrl) {
+      activeObjectUrlRef.current = url;
+    }
+
+    // Reset previous PDF render state & open modal
+    setPdfPages([]);
+    setPdfTotalPages(0);
+    setPdfTruncated(false);
+    setPdfError(false);
+    setPdfProgress(null);
+    setPreviewFile({ order, url, blob, fileName, contentType, isObjectUrl });
 
     // Automatically advance status bar: وصل الطلب -> تم فتح الملف
     if (order.status === 'received') {
       try {
         await onAdvanceStatus(order, 'printing');
+        setPreviewFile((prev) =>
+          prev ? { ...prev, order: { ...prev.order, status: 'printing' } } : null
+        );
         onNotify('تم فتح الملف وتحديث حالة الطلب.');
       } catch {
         // leave file open even if status update fails
       }
+    }
+
+    // Render PDF pages to crisp images so Android Chrome & iOS Safari preview and print the REAL file
+    if (isPdf) {
+      if (blob) {
+        void loadPdfPreview(blob);
+      } else {
+        setPdfLoading(true);
+        try {
+          const resp = await fetch(url);
+          const fetchedBlob = await resp.blob();
+          setPreviewFile((prev) => (prev ? { ...prev, blob: fetchedBlob } : null));
+          await loadPdfPreview(fetchedBlob);
+        } catch {
+          setPdfLoading(false);
+          setPdfError(true);
+        }
+      }
+    }
+  };
+
+  const handleShareOrDownloadOriginal = async () => {
+    if (!previewFile) return;
+    onTapSound();
+    const { blob, fileName, contentType, url, isObjectUrl } = previewFile;
+
+    if (blob && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        const file = new File([blob], fileName, {
+          type: contentType || blob.type || 'application/octet-stream',
+        });
+        if (navigator.canShare?.({ files: [file] })) {
+          await navigator.share({
+            title: fileName,
+            files: [file],
+          });
+          return;
+        }
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') {
+          return;
+        }
+        // Share unsupported — fall through to download
+      }
+    }
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    if (!isObjectUrl) {
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const markPrinted = async (order: PrintOrder) => {
+    if (order.status === 'received' || order.status === 'printing') {
+      await onAdvanceStatus(order, 'ready');
+      setPreviewFile((prev) =>
+        prev ? { ...prev, order: { ...prev.order, status: 'ready' } } : null
+      );
+      onNotify('تم إرسال الملف للطابعة وتحديث الحالة إلى «تمت الطباعة».');
     }
   };
 
@@ -266,41 +479,38 @@ export const OrdersTab: React.FC<Props> = ({
     if (!previewFile) return;
     onTapSound();
     setSendingToPrint(true);
-    const { order, url, contentType } = previewFile;
+    const { order, url, blob, contentType } = previewFile;
     const isImage = order.fileType === 'image' || contentType.startsWith('image/');
     const isPdf = order.fileType === 'pdf' || contentType === 'application/pdf';
 
     try {
       if (isImage) {
-        setPrintImageSrc(url);
-        setTimeout(() => {
-          try {
-            window.print();
-          } catch {
-            setPrintImageSrc(null);
-          }
-        }, 120);
-      } else if (isPdf && previewIframeRef.current?.contentWindow) {
-        try {
-          previewIframeRef.current.contentWindow.focus();
-          previewIframeRef.current.contentWindow.print();
-        } catch {
-          window.print();
-        }
-      } else {
-        window.print();
+        await waitForImagesAndPrint([url]);
+        await markPrinted(order);
+        return;
       }
 
-      // Automatically advance status bar: -> تمت الطباعة
-      if (order.status === 'received' || order.status === 'printing') {
-        await onAdvanceStatus(order, 'ready');
-        setPreviewFile((prev) =>
-          prev ? { ...prev, order: { ...prev.order, status: 'ready' } } : null
-        );
-        onNotify('تم إرسال الملف للطابعة وتحديث الحالة إلى «تمت الطباعة».');
+      if (isPdf) {
+        let pagesToPrint = pdfPages;
+        if (pagesToPrint.length === 0 && blob) {
+          pagesToPrint = await loadPdfPreview(blob);
+        }
+        if (pagesToPrint.length === 0) {
+          onNotify('تعذّر تجهيز صفحات الملف للطباعة المباشرة، استخدم زر «مشاركة / فتح الأصلي».', 'info');
+          await handleShareOrDownloadOriginal();
+          return;
+        }
+        await waitForImagesAndPrint(pagesToPrint.map((p) => p.dataUrl));
+        await markPrinted(order);
+        return;
       }
+
+      // Word / Excel / PowerPoint: never print the app UI; share/open with native app
+      await handleShareOrDownloadOriginal();
+      onNotify('افتح الملف في تطبيق Word أو Office للطباعة، ثم اضغط «تمت الطباعة».', 'info');
     } catch {
-      onNotify('تعذّر تشغيل الطباعة مباشرة، يمكنك استخدام زر «فتح بالمتصفح».', 'info');
+      cleanupPrintPortal();
+      onNotify('تعذّر تشغيل الطباعة مباشرة، يمكنك استخدام زر «مشاركة / فتح الأصلي».', 'info');
     } finally {
       setSendingToPrint(false);
     }
@@ -369,7 +579,7 @@ export const OrdersTab: React.FC<Props> = ({
   ];
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="space-y-4 sm:space-y-5 no-print">
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -672,120 +882,215 @@ export const OrdersTab: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Printable Image Layer (visible only during window.print() when printing an image file) */}
-      {printImageSrc && (
-        <div className="print-only text-center">
-          <img
-            src={printImageSrc}
-            alt="ملف الطباعة"
-            style={{ maxWidth: '100%', maxHeight: '100vh', margin: '0 auto', objectFit: 'contain' }}
-          />
-        </div>
-      )}
+      {/* Isolated Print Portal directly under document.body — ONLY actual file pages ever print */}
+      {printPageUrls.length > 0 &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="print-file-portal" aria-hidden="true">
+            {printPageUrls.map((src, idx) => (
+              <img
+                key={`${idx}-${src.slice(-16)}`}
+                src={src}
+                alt={`صفحة ${idx + 1}`}
+                className="print-file-page"
+              />
+            ))}
+          </div>,
+          document.body
+        )}
 
-      {/* In-App File Preview & Print Modal */}
-      {previewFile && (
-        <div
-          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 no-print"
-          onClick={closePreview}
-        >
+      {/* In-App File Preview & Print Modal (Portaled to document.body so it ALWAYS sits above mobile bottom navbar) */}
+      {previewFile && typeof document !== 'undefined' && (() => {
+        const isImage =
+          previewFile.order.fileType === 'image' || previewFile.contentType.startsWith('image/');
+        const isPdf =
+          previewFile.order.fileType === 'pdf' || previewFile.contentType === 'application/pdf';
+        const isOffice = !isImage && !isPdf;
+
+        return createPortal(
           <div
-            className="glass-surface-elevated w-full max-w-3xl h-[90dvh] rounded-[26px] sm:rounded-[28px] flex flex-col overflow-hidden animate-glass-in"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-md p-2 sm:p-4 no-print"
+            onClick={closePreview}
           >
-            <div className="px-4 sm:px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
-              <div className="min-w-0">
-                <h3 className="text-sm sm:text-base font-bold text-white truncate">
-                  {previewFile.fileName}
-                </h3>
-                <p className="text-[11px] text-slate-300 truncate">
-                  طلب <span className="ltr-isolate font-bold text-sky-300">#{previewFile.order.orderNumber}</span>
-                  {' · '}{previewFile.order.studentName}
-                  {' · '}{previewFile.order.pagesCount} صفحة · {previewFile.order.copies} نسخة
-                  {' · '}{previewFile.order.colorMode === 'color' ? 'ملون' : 'أبيض وأسود'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={closePreview}
-                aria-label="إغلاق"
-                className="h-9 w-9 rounded-full flex items-center justify-center text-slate-300 hover:bg-white/10 shrink-0 cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 min-h-0 bg-[#040A14] overflow-auto flex items-center justify-center p-2 sm:p-3">
-              {previewFile.order.fileType === 'image' ||
-              previewFile.contentType.startsWith('image/') ? (
-                <img
-                  src={previewFile.url}
-                  alt={previewFile.fileName}
-                  className="max-w-full max-h-full object-contain rounded-xl"
-                />
-              ) : previewFile.order.fileType === 'pdf' ||
-                previewFile.contentType === 'application/pdf' ? (
-                <iframe
-                  ref={previewIframeRef}
-                  src={previewFile.url}
-                  title={previewFile.fileName}
-                  className="w-full h-full rounded-xl bg-white border-0"
-                />
-              ) : (
-                <div className="text-center p-6 space-y-4 max-w-sm">
-                  <div className="mx-auto h-16 w-16 rounded-2xl bg-sky-400/12 border border-sky-300/25 flex items-center justify-center">
-                    <FileIcon type={previewFile.order.fileType} />
-                  </div>
-                  <p className="text-sm font-bold text-white break-all">{previewFile.fileName}</p>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    هذا النوع من الملفات يُفتح عبر تطبيقات الجهاز (Word / Excel / PowerPoint). افتحه ثم اضغط «إرسال للطابعة» لتحديث حالة الطلب.
+            <div
+              className="glass-surface-elevated w-full max-w-3xl h-[92dvh] max-h-[92dvh] rounded-[24px] sm:rounded-[28px] flex flex-col overflow-hidden animate-glass-in"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-4 sm:px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-white truncate">
+                    {previewFile.fileName}
+                  </h3>
+                  <p className="text-[11px] text-slate-300 truncate">
+                    طلب <span className="ltr-isolate font-bold text-sky-300">#{previewFile.order.orderNumber}</span>
+                    {' · '}{previewFile.order.studentName}
+                    {' · '}{previewFile.order.pagesCount} صفحة · {previewFile.order.copies} نسخة
+                    {' · '}{previewFile.order.colorMode === 'color' ? 'ملون' : 'أبيض وأسود'}
                   </p>
-                  <a
-                    href={previewFile.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    download={previewFile.fileName}
-                    className="btn-glass-secondary inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold min-h-[44px]"
-                  >
-                    <ExternalLink className="h-4 w-4 text-sky-300" />
-                    فتح الملف بتطبيق الجهاز
-                  </a>
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={closePreview}
+                  aria-label="إغلاق"
+                  className="h-9 w-9 rounded-full flex items-center justify-center text-slate-300 hover:bg-white/10 shrink-0 cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 min-h-0 bg-[#040A14] overflow-y-auto overscroll-contain touch-pan-y [-webkit-overflow-scrolling:touch] p-2.5 sm:p-4 pb-6">
+                {isImage ? (
+                  <div className="min-h-full flex items-center justify-center">
+                    <img
+                      src={previewFile.url}
+                      alt={previewFile.fileName}
+                      className="max-w-full max-h-[72dvh] object-contain rounded-xl bg-white"
+                    />
+                  </div>
+                ) : isPdf ? (
+                  pdfLoading ? (
+                    <div className="h-full flex flex-col items-center justify-center text-center gap-3 p-6">
+                      <Loader2 className="h-8 w-8 animate-spin text-sky-300" />
+                      <p className="text-sm font-bold text-white">جاري تجهيز صفحات PDF للعرض والطباعة...</p>
+                      {pdfProgress && (
+                        <p className="text-xs text-sky-300 tabular-nums ltr-isolate">
+                          {pdfProgress.done} / {pdfProgress.total}
+                        </p>
+                      )}
+                    </div>
+                  ) : pdfPages.length > 0 ? (
+                    <div className="space-y-3 max-w-2xl mx-auto">
+                      {pdfTruncated && (
+                        <div className="rounded-xl bg-amber-500/15 border border-amber-400/35 px-3 py-2 text-[11px] text-amber-200 text-center">
+                          يعرض أول {pdfPages.length} صفحة من أصل {pdfTotalPages}. لطباعة الملف كاملاً اضغط «مشاركة / فتح الأصلي».
+                        </div>
+                      )}
+                      {pdfPages.map((p) => (
+                        <div key={p.pageNumber} className="space-y-1">
+                          <img
+                            src={p.dataUrl}
+                            alt={`صفحة ${p.pageNumber}`}
+                            className="w-full h-auto rounded-lg bg-white shadow-lg block"
+                          />
+                          <p className="text-center text-[10px] text-slate-400 tabular-nums ltr-isolate">
+                            {p.pageNumber} / {pdfTotalPages}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4 max-w-sm mx-auto">
+                      <div className="h-14 w-14 rounded-2xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-amber-300">
+                        <FileText className="h-7 w-7" />
+                      </div>
+                      <p className="text-sm font-bold text-white">
+                        {pdfError ? 'تعذّر عرض صفحات ملف PDF داخل المتصفح' : 'الملف جاهز للفتح'}
+                      </p>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        اضغط الزر بالأسفل لفتح الملف الأصلي أو مشاركته مع تطبيق الطباعة في هاتفك.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleShareOrDownloadOriginal}
+                        className="btn-glass-secondary inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold min-h-[44px] cursor-pointer"
+                      >
+                        <Share2 className="h-4 w-4 text-sky-300" />
+                        مشاركة / فتح الملف الأصلي
+                      </button>
+                    </div>
+                  )
+                ) : (
+                  <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-4 max-w-sm mx-auto">
+                    <div className="mx-auto h-16 w-16 rounded-2xl bg-sky-400/12 border border-sky-300/25 flex items-center justify-center">
+                      <FileIcon type={previewFile.order.fileType} />
+                    </div>
+                    <p className="text-sm font-bold text-white break-all">{previewFile.fileName}</p>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      هذا النوع من الملفات يُفتح ويُطبع عبر تطبيقات الجهاز (Word / Excel / PowerPoint).
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleShareOrDownloadOriginal}
+                      className="btn-glass-secondary inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold min-h-[44px] cursor-pointer"
+                    >
+                      <ExternalLink className="h-4 w-4 text-sky-300" />
+                      فتح / مشاركة الملف للطباعة
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-4 sm:px-5 py-3 border-t border-white/10 flex flex-wrap items-center gap-2.5 shrink-0 pb-safe">
+                {isOffice ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleShareOrDownloadOriginal}
+                      className="btn-glass-primary flex-1 rounded-2xl py-3 px-4 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 min-h-[48px] cursor-pointer"
+                    >
+                      <Share2 className="h-4 w-4" />
+                      <span>فتح للطباعة</span>
+                    </button>
+                    {(previewFile.order.status === 'received' || previewFile.order.status === 'printing') && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          onTapSound();
+                          await markPrinted(previewFile.order);
+                        }}
+                        className="btn-glass-secondary rounded-2xl py-3 px-3.5 text-xs font-bold min-h-[48px] text-emerald-300 border-emerald-400/35 cursor-pointer"
+                      >
+                        تمت الطباعة
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={sendingToPrint || (isPdf && pdfLoading)}
+                    onClick={handleSendToPrinter}
+                    className="btn-glass-primary flex-1 rounded-2xl py-3 px-4 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 min-h-[48px] cursor-pointer"
+                  >
+                    {sendingToPrint ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Printer className="h-4 w-4" />
+                    )}
+                    <span>
+                      {sendingToPrint
+                        ? 'جاري تجهيز الطباعة...'
+                        : isPdf && pdfLoading
+                          ? 'جاري تحميل الصفحات...'
+                          : 'إرسال للطابعة'}
+                    </span>
+                  </button>
+                )}
+
+                {!isOffice && (
+                  <button
+                    type="button"
+                    onClick={handleShareOrDownloadOriginal}
+                    className="btn-glass-secondary rounded-2xl py-3 px-3.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 min-h-[48px] cursor-pointer"
+                    title="فتح أو مشاركة الملف الأصلي"
+                  >
+                    <Share2 className="h-4 w-4 text-sky-300" />
+                    <span className="hidden sm:inline">مشاركة / أصلي</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={closePreview}
+                  className="btn-glass-secondary rounded-2xl py-3 px-4 text-xs font-semibold min-h-[48px] cursor-pointer"
+                >
+                  إغلاق
+                </button>
+              </div>
             </div>
-
-            <div className="px-4 sm:px-5 py-3 border-t border-white/10 flex flex-wrap items-center gap-2.5 shrink-0 pb-safe">
-              <button
-                type="button"
-                disabled={sendingToPrint}
-                onClick={handleSendToPrinter}
-                className="btn-glass-primary flex-1 rounded-2xl py-3 px-4 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 min-h-[48px] cursor-pointer"
-              >
-                <Printer className="h-4 w-4" />
-                <span>{sendingToPrint ? 'جاري الإرسال...' : 'إرسال للطابعة'}</span>
-              </button>
-
-              <a
-                href={previewFile.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-glass-secondary rounded-2xl py-3 px-3.5 text-xs font-semibold inline-flex items-center justify-center gap-1.5 min-h-[48px]"
-              >
-                <ExternalLink className="h-4 w-4 text-sky-300" />
-                <span className="hidden sm:inline">فتح بالمتصفح</span>
-              </a>
-
-              <button
-                type="button"
-                onClick={closePreview}
-                className="btn-glass-secondary rounded-2xl py-3 px-4 text-xs font-semibold min-h-[48px] cursor-pointer"
-              >
-                إغلاق
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        );
+      })()}
 
       {/* Manual Walk-in Order Modal */}
       {showWalkinModal && (

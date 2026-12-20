@@ -585,7 +585,7 @@ export default function App() {
         onClose={() => setToast(null)}
       />
 
-      <div className="relative z-10 flex min-h-[100dvh] w-full">
+      <div className="relative flex min-h-[100dvh] w-full">
         {/* Desktop Sidebar / Rail (RTL Right side) */}
         <aside className="hidden lg:flex flex-col w-72 shrink-0 p-4 sticky top-0 h-screen no-print">
           <div className="glass-surface-elevated rounded-[28px] h-full p-5 flex flex-col">

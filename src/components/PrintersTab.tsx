@@ -43,14 +43,14 @@ export const PrintersTab: React.FC<Props> = ({ shop, onSavePrinters, onTapSound 
 
   return (
     <div className="space-y-5 max-w-3xl mx-auto">
-      <div>
+      <div className="no-print">
         <h2 className="text-xl sm:text-2xl font-bold text-white mb-1">الطابعات والطباعة المباشرة</h2>
         <p className="text-xs sm:text-sm text-slate-300">
           حدّد أسماء طابعات الأبيض وأسود والألوان لاختيار الطابعة المناسبة عبر AirPrint أو طابعات الشبكة
         </p>
       </div>
 
-      <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 gap-4 no-print">
         {/* B&W Printer */}
         <div className="glass-surface rounded-[24px] p-5 space-y-4">
           <div className="flex items-center gap-3">

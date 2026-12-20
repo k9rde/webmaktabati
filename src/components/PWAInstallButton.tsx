@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Download, PlusSquare, Share, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -52,9 +53,9 @@ export const PWAInstallButton: React.FC<Props> = ({ compact = false, onAction })
           <span>تثبيت على iPhone</span>
         </button>
 
-        {showIOSGuide && (
+        {showIOSGuide && typeof document !== 'undefined' && createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4"
             onClick={() => setShowIOSGuide(false)}
           >
             <div
@@ -98,7 +99,8 @@ export const PWAInstallButton: React.FC<Props> = ({ compact = false, onAction })
                 حسناً، فهمت
               </button>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </>
     );

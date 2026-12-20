@@ -308,13 +308,37 @@ input[type='range'].glass-slider::-moz-range-thumb {
 }
 
 /* Print / AirPrint support */
+@page {
+  margin: 0;
+  size: auto;
+}
+
 @media print {
   html,
   body,
   #root {
     background: #ffffff !important;
     color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
   }
+
+  /* When printing an actual received order file (PDF/image), hide the entire app UI */
+  body.printing-file #root {
+    display: none !important;
+  }
+
+  body.printing-file .print-file-portal {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    background: #ffffff !important;
+  }
+
   .ambient-canvas,
   .no-print {
     display: none !important;
@@ -330,9 +354,28 @@ input[type='range'].glass-slider::-moz-range-thumb {
     padding: 24px !important;
     max-width: 100% !important;
   }
+  .print-file-page {
+    width: 100% !important;
+    height: auto !important;
+    max-width: 100% !important;
+    max-height: 100vh !important;
+    display: block !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    object-fit: contain !important;
+    page-break-after: always !important;
+    break-after: page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  .print-file-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
 }
 
-.print-only {
+.print-only,
+.print-file-portal {
   display: none;
 }
 
